@@ -1,4 +1,4 @@
-const C='imsakiya-v17-0';
+const C='imsakiya-v17-1';
 const Q='imsakiya-quran';
 const FILES=['./','./index.html','./app.css','./app.js','./data/times.js','./data/content.js','./data/audio.js','./manifest.webmanifest',
  './fonts/Cairo.woff2','./fonts/Amiri-Regular.woff2','./fonts/Amiri-Bold.woff2',
