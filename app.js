@@ -397,7 +397,7 @@ V.eid=function(){
    '<div class="eidP">موعد صلاة العيد في '+esc(T.cities[city()].name)+'<b>'+t12(eidTime())+' صباحًا</b></div>'+
   '</div>'+
   '<div class="giftArea" id="giftArea"><div class="burst" id="burst"></div>'+
-   '<button class="giftBox" id="giftBox" aria-label="أهلاً بالعيد"><span class="gsvg">'+GIFT+'</span><span class="gLbl">أهلاً بالعيد</span></button>'+
+   '<button class="giftBox" id="giftBox" aria-label="أهلاً بالعيد"><span class="gsvg">'+GIFT+'</span><span class="gLbl">أهلاً بالعيد</span><span class="tapHint" aria-hidden="true"><span class="tapRing"></span><svg class="tapHand" viewBox="0 0 64 80" aria-hidden="true"><path d="M22 41V12.5a6 6 0 0 1 12 0V33.5c1.2-2.6 5-3.2 7-.8c1.6-2.4 5.4-2.2 6.6.4c1.8-1.8 5.4-.8 5.8 2.2l1 11.2c.4 5.2-1 9.6-3.6 13.2l-2.3 3.3v8.5H24.5v-6.8l-8.8-11.6c-2.2-2.9-1.6-6.6 1-8.2c2.2-1.4 4.8-.6 6.6 1.8z" fill="#fff" stroke="#23304a" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/><path d="M34 36.5v8.5M41 36v9M47.6 36.6v8" fill="none" stroke="#c9cfdb" stroke-width="1.6" stroke-linecap="round"/></svg></span></button>'+
    '<div class="eidAudio hidden" id="eidCtl"><button id="eidToggle" aria-label="إيقاف الأغنية">'+I.pause+'</button><span>أهلاً بالعيد</span></div>'+
    '<button type="button" class="eidRestart hidden" id="eidRestart">البدء من جديد</button>'+
   '</div>'+
@@ -406,6 +406,7 @@ V.eid=function(){
 let eidAudio=null, eidOpened=false, eidRepack=false;
 V.eid.after=function(){
  const box=$('#giftBox'); if(!box)return;
+ if(eidHintArmed)box.classList.add('hint-armed');
  const ctl=$('#eidCtl'), tg=$('#eidToggle'), rs=$('#eidRestart');
  const setIc=()=>{tg.innerHTML=(eidAudio&&!eidAudio.paused)?I.pause:I.play;};
  const showCtl=on=>{ctl.classList.toggle('hidden',!on);if(rs)rs.classList.toggle('hidden',!on);};
@@ -524,6 +525,7 @@ function render(keepScroll){
  const el=$('#view');const y=keepScroll?scrollY:0;
  el.className=(v.fill?'fill':'')+(route==='eid'?' eidView':'');
  if(route!=='eid')stopEidFlow();
+ syncEidWake();
  el.innerHTML=v();
  if(!isEid()&&!MAINS.includes(route))el.insertAdjacentHTML('afterbegin',TOP_BACK);
  syncNav();
@@ -828,7 +830,43 @@ if(!$('#eidTheme')){const et=document.createElement('button');et.id='eidTheme';e
 if(!$('#installBtn')){const ib=document.createElement('button');ib.id='installBtn';ib.type='button';
  ib.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.6 2.6h6.8"/><path d="M8.6 5.6h6.8"/><path d="M12 8.4v7.2"/><path d="M7.4 12.2 12 16.6l4.6-4.4" fill="#fff" stroke="#fff"/><path d="M4.2 20.4h15.6" stroke-width="2.6"/></svg><span>تثبيت التطبيق</span>';
  $('#foot').appendChild(ib);ib.onclick=installClick;}
-render();startIntro();
+
+/* ===== v17.5: عدّاد اليد يبدأ بعد انتهاء المقدمة + إبقاء الشاشة صاحية في صفحة العيد ===== */
+let eidHintArmed=false;
+function armEidHint(){eidHintArmed=true;const b=$('#giftBox');if(b)b.classList.add('hint-armed');}
+function introShowing(){return !!($('#intro')||$('#qintro'));}
+function watchIntroForHint(){
+ if(!introShowing()){armEidHint();return;}
+ const mo=new MutationObserver(()=>{if(!introShowing()){mo.disconnect();armEidHint();}});
+ mo.observe(document.body,{childList:true,subtree:true});
+}
+let eidWake=null, eidWakePending=false, eidWakeRetryOn=false;
+function eidScreenOn(){return route==='eid'&&isEid();}
+function wakeGesture(){if(!eidScreenOn()){disarmWakeRetry();return;}acquireEidWake();}
+function armWakeRetry(){if(eidWakeRetryOn)return;eidWakeRetryOn=true;document.addEventListener('pointerdown',wakeGesture,true);document.addEventListener('click',wakeGesture,true);}
+function disarmWakeRetry(){if(!eidWakeRetryOn)return;eidWakeRetryOn=false;document.removeEventListener('pointerdown',wakeGesture,true);document.removeEventListener('click',wakeGesture,true);}
+async function acquireEidWake(){
+ if(!('wakeLock' in navigator)||eidWake||eidWakePending)return;
+ if(!eidScreenOn()||document.visibilityState!=='visible')return;
+ eidWakePending=true;
+ try{
+  const s=await navigator.wakeLock.request('screen');
+  eidWakePending=false;
+  if(!eidScreenOn()){try{s.release().catch(()=>{});}catch(e){}return;}
+  eidWake=s;
+  s.addEventListener('release',()=>{if(eidWake===s)eidWake=null;});
+  disarmWakeRetry();
+ }catch(e){eidWakePending=false;if(eidScreenOn())armWakeRetry();}
+}
+function releaseEidWake(){
+ disarmWakeRetry();
+ const s=eidWake;eidWake=null;
+ if(s){try{s.release().catch(()=>{});}catch(e){}}
+}
+function syncEidWake(){if(eidScreenOn())acquireEidWake();else releaseEidWake();}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&eidScreenOn())acquireEidWake();});
+window.addEventListener('pagehide',releaseEidWake);
+render();startIntro();watchIntroForHint();
 let lastDay=todayIdx();setInterval(()=>{const t=todayIdx();if(t!==lastDay){lastDay=t;if(['today','month','quran','hadith','khawater','eid'].includes(route)||isEid())render(true);}},30000);
 if(Q.get('open')==='more')openDrawer();
 if('serviceWorker' in navigator&&!Q.has('nosw'))addEventListener('load',()=>navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>{}));
